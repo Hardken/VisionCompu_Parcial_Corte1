@@ -1,3 +1,11 @@
 <resources>
     <string name="app_name">OpenCV_Android</string>
+    <string-array name="morph_operations">
+        <item>Ninguno</item>
+        <item>Dilatación</item>
+        <item>Erosión</item>
+        <item>Apertura</item>
+        <item>Cierre</item>
+    </string-array>
+
 </resources>

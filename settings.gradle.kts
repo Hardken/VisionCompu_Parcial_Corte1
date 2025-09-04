@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 rootProject.name = "OpenCV_Android"
 include(":app")
 include(":OpenCVLibrary")
+

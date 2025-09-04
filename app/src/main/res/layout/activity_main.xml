@@ -1,44 +1,47 @@
-<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="16dp"
-    tools:context=".MainActivity">
+    android:padding="16dp">
 
-    <ImageView
-        android:id="@+id/imageView"
-        android:layout_width="match_parent"
+    <!-- Vista de la cámara -->
+    <androidx.camera.view.PreviewView
+        android:id="@+id/previewView"
+        android:layout_width="300dp"
         android:layout_height="300dp"
-        android:scaleType="centerCrop"
-        android:background="#CCCCCC" />
+        android:layout_gravity="center"
+        android:background="#000"/>
 
+    <!-- Botón para cambiar cámara -->
+    <Button
+        android:id="@+id/btnSwitchCamera"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Cambiar cámara"
+        android:layout_marginTop="16dp"/>
+
+    <!-- Lista de operaciones -->
     <Spinner
-        android:id="@+id/spinnerMorph"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp" />
-
-    <Button
-        android:id="@+id/btnApply"
+        android:id="@+id/spinnerOperations"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Aplicar operación"
-        android:layout_marginTop="8dp"/>
+        android:layout_marginTop="16dp"
+        android:entries="@array/morph_operations"/>
 
+    <!-- Botón para aplicar filtro -->
     <Button
-        android:id="@+id/btnCamera"
+        android:id="@+id/btnApplyFilter"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Abrir Cámara"
-        android:layout_marginTop="8dp"/>
-
+        android:text="Aplicar filtro"
+        android:layout_marginTop="16dp"/>
     <Button
         android:id="@+id/btnGallery"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Abrir Galería"
-        android:layout_marginTop="8dp"/>
+        android:layout_marginTop="16dp"
+        android:layout_gravity="center_horizontal" />
+
 </LinearLayout>

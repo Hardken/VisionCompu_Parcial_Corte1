@@ -1,196 +1,193 @@
 package com.example.opencv_android;
-
-import android.app.Activity;
-import android.content.Intent;
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.net.Uri;
 import android.os.Bundle;
-import android.provider.MediaStore;
-import android.widget.ArrayAdapter;
+import android.util.Log;
 import android.widget.Button;
-import android.widget.ImageView;
 import android.widget.Spinner;
 
-import androidx.activity.result.ActivityResult;
-import androidx.activity.result.ActivityResultCallback;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.camera.core.CameraSelector;
+import androidx.camera.core.ImageAnalysis;
+import androidx.camera.core.ImageProxy;
+import androidx.camera.core.Preview;
+import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.view.PreviewView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
+import com.google.common.util.concurrent.ListenableFuture;
 
 import org.opencv.android.OpenCVLoader;
 import org.opencv.android.Utils;
-import org.opencv.core.CvType;
 import org.opencv.core.Mat;
 import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
 
-import java.io.IOException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
-
-    private ImageView imageView;
-    private Spinner spinnerMorph;
-    private Bitmap currentBitmap;
-
-    private ActivityResultLauncher<Intent> cameraLauncher;
-    private ActivityResultLauncher<Intent> galleryLauncher;
-
     static {
         if (!OpenCVLoader.initDebug()) {
-            System.out.println("OpenCV no se pudo cargar");
+            Log.e("OpenCV", "No se pudo inicializar OpenCV");
         } else {
-            System.out.println("OpenCV cargado correctamente");
+            Log.d("OpenCV", "OpenCV cargado correctamente");
         }
     }
+
+    private PreviewView previewView;
+    private Button btnSwitchCamera, btnApplyFilter;
+    private Spinner spinnerOperations;
+
+    private int lensFacing = CameraSelector.LENS_FACING_BACK;
+    private ProcessCameraProvider cameraProvider;
+    private ExecutorService cameraExecutor;
+
+    private int selectedOperation = 0;
+    private boolean applyFilter = false;
+
+    private static final int PERMISSION_REQUEST_CAMERA = 1001;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        imageView = findViewById(R.id.imageView);
-        spinnerMorph = findViewById(R.id.spinnerMorph);
-        Button btnCamera = findViewById(R.id.btnCamera);
-        Button btnGallery = findViewById(R.id.btnGallery);
-        Button btnApply = findViewById(R.id.btnApply);
+        previewView = findViewById(R.id.previewView);
+        btnSwitchCamera = findViewById(R.id.btnSwitchCamera);
+        spinnerOperations = findViewById(R.id.spinnerOperations);
+        btnApplyFilter = findViewById(R.id.btnApplyFilter);
 
-        // Lista de operaciones morfológicas
-        String[] operations = {
-                "Escala de grises",
-                "Binarización",
-                "Desenfoque Gaussiano",
-                "Detección de bordes (Canny)",
-                "Erosión",
-                "Dilatación",
-                "Apertura",
-                "Cierre",
-                "Gradiente",
-                "Top-hat",
-                "Black-hat"
-        };
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_spinner_dropdown_item, operations);
-        spinnerMorph.setAdapter(adapter);
+        cameraExecutor = Executors.newSingleThreadExecutor();
 
-        //Lanzador para la cámara
-        cameraLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(),
-                result -> {
-                    if (result.getResultCode() == Activity.RESULT_OK) {
-                        Intent data = result.getData();
-                        if (data != null && data.getExtras() != null) {
-                            currentBitmap = (Bitmap) data.getExtras().get("data");
-                            imageView.setImageBitmap(currentBitmap);
-                        }
-                    }
-                });
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.CAMERA}, PERMISSION_REQUEST_CAMERA);
+        } else {
+            startCamera();
+        }
 
-        // Lanzador para la galería
-        galleryLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(),
-                result -> {
-                    if (result.getResultCode() == Activity.RESULT_OK) {
-                        Intent data = result.getData();
-                        if (data != null) {
-                            Uri selectedImageUri = data.getData();
-                            try {
-                                currentBitmap = MediaStore.Images.Media.getBitmap(getContentResolver(), selectedImageUri);
-                                imageView.setImageBitmap(currentBitmap);
-                            } catch (IOException e) {
-                                e.printStackTrace();
-                            }
-                        }
-                    }
-                });
-
-        btnCamera.setOnClickListener(v -> {
-            Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-            cameraLauncher.launch(intent);
+        btnSwitchCamera.setOnClickListener(v -> {
+            lensFacing = (lensFacing == CameraSelector.LENS_FACING_BACK) ?
+                    CameraSelector.LENS_FACING_FRONT : CameraSelector.LENS_FACING_BACK;
+            startCamera();
         });
 
-        btnGallery.setOnClickListener(v -> {
-            Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-            galleryLauncher.launch(intent);
-        });
-
-        btnApply.setOnClickListener(v -> {
-            if (currentBitmap != null) {
-                applyMorphologicalOperation();
+        spinnerOperations.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent,
+                                       android.view.View view, int position, long id) {
+                selectedOperation = position;
             }
+
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
+
+        btnApplyFilter.setOnClickListener(v -> {
+            applyFilter = !applyFilter;
+            btnApplyFilter.setText(applyFilter ? "Quitar filtro" : "Aplicar filtro");
         });
     }
 
-    private void applyMorphologicalOperation() {
-        if (currentBitmap == null) return;
+    private void startCamera() {
+        ListenableFuture<ProcessCameraProvider> cameraProviderFuture =
+                ProcessCameraProvider.getInstance(this);
 
-        // Convertir Bitmap → Mat
-        Mat src = new Mat();
-        Utils.bitmapToMat(currentBitmap, src);
+        cameraProviderFuture.addListener(() -> {
+            try {
+                cameraProvider = cameraProviderFuture.get();
+                cameraProvider.unbindAll();
 
-        Mat dst = new Mat();
-        Mat kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, new Size(5, 5));
+                CameraSelector cameraSelector = new CameraSelector.Builder()
+                        .requireLensFacing(lensFacing)
+                        .build();
 
-        String selected = spinnerMorph.getSelectedItem().toString();
+                Preview preview = new Preview.Builder().build();
+                preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
-        switch (selected) {
-            case "Escala de grises":
-                Imgproc.cvtColor(src, dst, Imgproc.COLOR_BGR2GRAY);
-                break;
+                // Image analysis para procesar frames
+                ImageAnalysis analysis = new ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build();
 
-            case "Binarización":
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.threshold(src, dst, 128, 255, Imgproc.THRESH_BINARY);
-                break;
+                analysis.setAnalyzer(cameraExecutor, image -> {
+                    if (applyFilter) {
+                        processImage(image);
+                    }
+                    image.close();
+                });
 
-            case "Desenfoque Gaussiano":
-                Imgproc.GaussianBlur(src, dst, new Size(9, 9), 0);
-                break;
+                cameraProvider.bindToLifecycle(this, cameraSelector, preview, analysis);
 
-            case "Detección de bordes (Canny)":
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.Canny(src, dst, 100, 200);
-                break;
+            } catch (ExecutionException | InterruptedException e) {
+                e.printStackTrace();
+            }
+        }, ContextCompat.getMainExecutor(this));
+    }
 
-            case "Erosión":
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.erode(src, dst, kernel);
-                break;
+    private void processImage(ImageProxy image) {
+        // convertir a Bitmap
+        @androidx.camera.core.ExperimentalGetImage
+        android.media.Image mediaImage = image.getImage();
+        if (mediaImage != null) {
+            runOnUiThread(() -> {
+                Bitmap bitmap = previewView.getBitmap();
+                if (bitmap != null) {
+                    Mat mat = new Mat();
+                    Utils.bitmapToMat(bitmap, mat);
 
-            case "Dilatación":
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.dilate(src, dst, kernel);
-                break;
+                    Mat result = new Mat();
+                    Size kernelSize = new Size(5, 5);
+                    Mat kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, kernelSize);
 
-            case "Apertura":
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_OPEN, kernel);
-                break;
+                    switch (selectedOperation) {
+                        case 1:
+                            Imgproc.dilate(mat, result, kernel);
+                            break;
+                        case 2:
+                            Imgproc.erode(mat, result, kernel);
+                            break;
+                        case 3:
+                            Imgproc.morphologyEx(mat, result, Imgproc.MORPH_OPEN, kernel);
+                            break;
+                        case 4:
+                            Imgproc.morphologyEx(mat, result, Imgproc.MORPH_CLOSE, kernel);
+                            break;
+                        default:
+                            result = mat;
+                            break;
+                    }
 
-            case "Cierre":
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_CLOSE, kernel);
-                break;
+                    Bitmap outBitmap = Bitmap.createBitmap(result.cols(), result.rows(), Bitmap.Config.ARGB_8888);
+                    Utils.matToBitmap(result, outBitmap);
 
-            case "Gradiente":
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_GRADIENT, kernel);
-                break;
-
-            case "Top-hat":
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_TOPHAT, kernel);
-                break;
-
-            case "Black-hat":
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_BLACKHAT, kernel);
-                break;
+                    previewView.setForeground(new android.graphics.drawable.BitmapDrawable(getResources(), outBitmap));
+                }
+            });
         }
+    }
 
-        // Convertir Mat → Bitmap
-        Bitmap resultBitmap = Bitmap.createBitmap(dst.cols(), dst.rows(), Bitmap.Config.ARGB_8888);
-        Utils.matToBitmap(dst, resultBitmap);
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        cameraExecutor.shutdown();
+    }
 
-        imageView.setImageBitmap(resultBitmap);
+    @Override
+    public void onRequestPermissionsResult(int requestCode,
+                                           @NonNull String[] permissions,
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == PERMISSION_REQUEST_CAMERA) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                startCamera();
+            }
+        }
     }
 }
