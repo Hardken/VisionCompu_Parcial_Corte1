@@ -5,14 +5,19 @@
     android:orientation="vertical"
     android:padding="16dp">
 
-    <!-- Vista de la cámara -->
+    <!-- Vista de la cámara en un cuadrado -->
     <androidx.camera.view.PreviewView
         android:id="@+id/previewView"
         android:layout_width="300dp"
         android:layout_height="300dp"
         android:layout_gravity="center"
         android:background="#000"/>
-
+    <Spinner
+        android:id="@+id/spinnerOperations"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:spinnerMode="dropdown" />
     <!-- Botón para cambiar cámara -->
     <Button
         android:id="@+id/btnSwitchCamera"
@@ -20,28 +25,4 @@
         android:layout_height="wrap_content"
         android:text="Cambiar cámara"
         android:layout_marginTop="16dp"/>
-
-    <!-- Lista de operaciones -->
-    <Spinner
-        android:id="@+id/spinnerOperations"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:entries="@array/morph_operations"/>
-
-    <!-- Botón para aplicar filtro -->
-    <Button
-        android:id="@+id/btnApplyFilter"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Aplicar filtro"
-        android:layout_marginTop="16dp"/>
-    <Button
-        android:id="@+id/btnGallery"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Abrir Galería"
-        android:layout_marginTop="16dp"
-        android:layout_gravity="center_horizontal" />
-
 </LinearLayout>
