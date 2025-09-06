@@ -1,14 +1,23 @@
 package com.example.opencv_android;
 
 import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.util.Log;
+import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.Spinner;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.camera.core.CameraSelector;
@@ -28,6 +37,7 @@ import org.opencv.core.Mat;
 import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
 
+import java.io.IOException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,10 +45,13 @@ import java.util.concurrent.Executors;
 public class MainActivity extends AppCompatActivity {
 
     private PreviewView previewView;
+    private ImageView imageOverlay;
     private int lensFacing = CameraSelector.LENS_FACING_BACK;
     private ProcessCameraProvider cameraProvider;
     private ExecutorService cameraExecutor;
     private Spinner spinnerOperations;
+    private Bitmap currentBitmap;
+    private ActivityResultLauncher<Intent> galleryLauncher;
 
     private static final int PERMISSION_REQUEST_CAMERA = 1001;
     private int selectedOperation = 0; // 0 = Canny, 1 = Opening
@@ -56,8 +69,11 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
 
         previewView = findViewById(R.id.previewView);
+        imageOverlay = findViewById(R.id.imageView);
         cameraExecutor = Executors.newSingleThreadExecutor();
         spinnerOperations = findViewById(R.id.spinnerOperations);
+        Button btnGallery = findViewById(R.id.btnGallery);
+        Button btnApply = findViewById(R.id.btnApply);
         String[] operations = {
                 "Canny (Detección de bordes)",   // case 0
                 "Escala de grises",             // case 1
@@ -83,6 +99,41 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onNothingSelected(android.widget.AdapterView<?> parent) {
                 selectedOperation = -1; // Ninguna
+            }
+        });
+
+        // Lanzador para la galería
+        galleryLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == Activity.RESULT_OK) {
+                        Intent data = result.getData();
+                        if (data != null) {
+                            Uri selectedImageUri = data.getData();
+                            try {
+                                currentBitmap = MediaStore.Images.Media.getBitmap(getContentResolver(), selectedImageUri);
+
+                                // Mostrar imagen en el overlay
+                                imageOverlay.setVisibility(View.VISIBLE);
+                                imageOverlay.setImageBitmap(currentBitmap);
+
+                                // Si quieres ocultar la cámara:
+                                previewView.setVisibility(View.GONE);
+
+                            } catch (IOException e) {
+                                e.printStackTrace();
+                            }
+                        }
+                    }
+                });
+        btnGallery.setOnClickListener(v -> {
+            Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            galleryLauncher.launch(intent);
+        });
+
+        btnApply.setOnClickListener(v -> {
+            if (currentBitmap != null) {
+                applyMorphologicalOperation();
             }
         });
         findViewById(R.id.btnSwitchCamera).setOnClickListener(v -> switchCamera());
@@ -127,6 +178,71 @@ public class MainActivity extends AppCompatActivity {
         }, ContextCompat.getMainExecutor(this));
     }
 
+    private Mat applyOperation(Mat src, int operation) {
+        Mat dst = new Mat();
+        Mat kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, new Size(5, 5));
+
+        switch (operation) {
+            case 0: // Canny
+                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.Canny(src, dst, 100, 200);
+                break;
+
+            case 1: // Escala de grises
+                Imgproc.cvtColor(src, dst, Imgproc.COLOR_BGR2GRAY);
+                break;
+
+            case 2: // Binarización
+                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.threshold(src, dst, 128, 255, Imgproc.THRESH_BINARY);
+                break;
+
+            case 3: // Desenfoque Gaussiano
+                Imgproc.GaussianBlur(src, dst, new Size(9, 9), 0);
+                break;
+
+            case 4: // Erosión
+                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.erode(src, dst, kernel);
+                break;
+
+            case 5: // Dilatación
+                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.dilate(src, dst, kernel);
+                break;
+
+            case 6: // Apertura
+                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_OPEN, kernel);
+                break;
+
+            case 7: // Cierre
+                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_CLOSE, kernel);
+                break;
+
+            case 8: // Gradiente
+                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_GRADIENT, kernel);
+                break;
+
+            case 9: // Top-hat
+                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_TOPHAT, kernel);
+                break;
+
+            case 10: // Black-hat
+                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_BLACKHAT, kernel);
+                break;
+
+            default: // Ninguno
+                dst = src.clone();
+                break;
+        }
+        return dst;
+    }
+
     private void processImage(ImageProxy image) {
         @androidx.camera.core.ExperimentalGetImage
         android.media.Image mediaImage = image.getImage();
@@ -134,70 +250,16 @@ public class MainActivity extends AppCompatActivity {
             runOnUiThread(() -> {
                 Bitmap bitmap = previewView.getBitmap();
                 if (bitmap != null) {
-                    // Convertir Bitmap a Mat
                     Mat mat = new Mat();
                     Utils.bitmapToMat(bitmap, mat);
 
-                    Mat result = new Mat();
-                    Mat kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, new Size(5, 5));
+                    Mat result = applyOperation(mat, selectedOperation);
 
-                    switch (selectedOperation) {
-                        case 0: // Canny
-                            Imgproc.cvtColor(mat, mat, Imgproc.COLOR_BGR2GRAY);
-                            Imgproc.Canny(mat, result, 100, 200);
-                            break;
-
-                        case 1: // Escala de grises
-                            Imgproc.cvtColor(mat, result, Imgproc.COLOR_BGR2GRAY);
-                            break;
-
-                        case 2: // Binarización
-                            Imgproc.cvtColor(mat, mat, Imgproc.COLOR_BGR2GRAY);
-                            Imgproc.threshold(mat, result, 128, 255, Imgproc.THRESH_BINARY);
-                            break;
-
-                        case 3: // Desenfoque Gaussiano
-                            Imgproc.GaussianBlur(mat, result, new Size(9, 9), 0);
-                            break;
-
-                        case 4: // Erosión
-                            Imgproc.cvtColor(mat, mat, Imgproc.COLOR_BGR2GRAY);
-                            Imgproc.erode(mat, result, kernel);
-                            break;
-
-                        case 5: // Dilatación
-                            Imgproc.cvtColor(mat, mat, Imgproc.COLOR_BGR2GRAY);
-                            Imgproc.dilate(mat, result, kernel);
-                            break;
-
-                        case 6: // Apertura
-                            Imgproc.cvtColor(mat, mat, Imgproc.COLOR_BGR2GRAY);
-                            Imgproc.morphologyEx(mat, result, Imgproc.MORPH_OPEN, kernel);
-                            break;
-
-                        case 7: // Cierre
-                            Imgproc.cvtColor(mat, mat, Imgproc.COLOR_BGR2GRAY);
-                            Imgproc.morphologyEx(mat, result, Imgproc.MORPH_CLOSE, kernel);
-                            break;
-
-                        case 8: // Gradiente
-                            Imgproc.cvtColor(mat, mat, Imgproc.COLOR_BGR2GRAY);
-                            Imgproc.morphologyEx(mat, result, Imgproc.MORPH_GRADIENT, kernel);
-                            break;
-
-                        default: // Ninguno
-                            result = mat.clone();
-                            break;
-                    }
-
-                    // Convertir Mat a Bitmap
                     Bitmap outBitmap = Bitmap.createBitmap(result.cols(), result.rows(), Bitmap.Config.ARGB_8888);
                     Utils.matToBitmap(result, outBitmap);
 
-                    // Mostrar sobre la cámara
-                    previewView.setForeground(new android.graphics.drawable.BitmapDrawable(getResources(), outBitmap));
+                    previewView.setForeground(new BitmapDrawable(getResources(), outBitmap));
 
-                    // Liberar memoria
                     mat.release();
                     result.release();
                 }
@@ -205,6 +267,24 @@ public class MainActivity extends AppCompatActivity {
         }
         image.close();
     }
+
+    private void applyMorphologicalOperation() {
+        if (currentBitmap == null) return;
+
+        Mat src = new Mat();
+        Utils.bitmapToMat(currentBitmap, src);
+
+        Mat result = applyOperation(src, selectedOperation);
+
+        Bitmap resultBitmap = Bitmap.createBitmap(result.cols(), result.rows(), Bitmap.Config.ARGB_8888);
+        Utils.matToBitmap(result, resultBitmap);
+
+        imageOverlay.setImageBitmap(resultBitmap);
+
+        src.release();
+        result.release();
+    }
+
 
     private void switchCamera() {
         if (lensFacing == CameraSelector.LENS_FACING_BACK) {
