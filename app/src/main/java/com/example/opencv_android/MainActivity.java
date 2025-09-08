@@ -33,7 +33,9 @@ import com.google.common.util.concurrent.ListenableFuture;
 
 import org.opencv.android.OpenCVLoader;
 import org.opencv.android.Utils;
+import org.opencv.core.Core;
 import org.opencv.core.Mat;
+import org.opencv.core.Scalar;
 import org.opencv.core.Size;
 import org.opencv.imgproc.Imgproc;
 
@@ -85,7 +87,10 @@ public class MainActivity extends AppCompatActivity {
                 "Cierre (Closing)",             // case 7
                 "Gradiente Morfológico",        // case 8
                 "Top-hat",                      // case 9
-                "Black-hat"                     // case 10
+                "Black-hat",                    // case 10
+                "Color Pop (Rojo)",     // case 11
+                "Color Pop (Verde)",    // case 12
+                "Color Pop (Azul)"      // case 13
         };
         ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, operations);
@@ -178,71 +183,160 @@ public class MainActivity extends AppCompatActivity {
         }, ContextCompat.getMainExecutor(this));
     }
 
-    private Mat applyOperation(Mat src, int operation) {
+    private Mat applyOperation(Mat srcIn, int operation) {
+        // 1) Normalizar a RGB (3 canales)
+        Mat srcRGB = new Mat();
+        if (srcIn.channels() == 4) {
+            Imgproc.cvtColor(srcIn, srcRGB, Imgproc.COLOR_RGBA2RGB);
+        } else if (srcIn.channels() == 1) {
+            Imgproc.cvtColor(srcIn, srcRGB, Imgproc.COLOR_GRAY2RGB);
+        } else {
+            srcRGB = srcIn.clone();
+        }
+
         Mat dst = new Mat();
         Mat kernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, new Size(5, 5));
 
         switch (operation) {
-            case 0: // Canny
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.Canny(src, dst, 100, 200);
+            case 0: { // Canny
+                Mat gray = new Mat();
+                Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+                Imgproc.Canny(gray, dst, 100, 200);
+                gray.release();
                 break;
-
+            }
             case 1: // Escala de grises
-                Imgproc.cvtColor(src, dst, Imgproc.COLOR_BGR2GRAY);
+                Imgproc.cvtColor(srcRGB, dst, Imgproc.COLOR_RGB2GRAY);
                 break;
 
-            case 2: // Binarización
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.threshold(src, dst, 128, 255, Imgproc.THRESH_BINARY);
+            case 2: { // Binarización
+                Mat gray = new Mat();
+                Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+                Imgproc.threshold(gray, dst, 128, 255, Imgproc.THRESH_BINARY);
+                gray.release();
                 break;
-
+            }
             case 3: // Desenfoque Gaussiano
-                Imgproc.GaussianBlur(src, dst, new Size(9, 9), 0);
+                Imgproc.GaussianBlur(srcRGB, dst, new Size(9, 9), 0);
                 break;
 
-            case 4: // Erosión
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.erode(src, dst, kernel);
+            case 4: { // Erosión
+                Mat gray = new Mat();
+                Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+                Imgproc.erode(gray, dst, kernel);
+                gray.release();
                 break;
-
-            case 5: // Dilatación
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.dilate(src, dst, kernel);
+            }
+            case 5: { // Dilatación
+                Mat gray = new Mat();
+                Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+                Imgproc.dilate(gray, dst, kernel);
+                gray.release();
                 break;
-
-            case 6: // Apertura
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_OPEN, kernel);
+            }
+            case 6: { // Apertura
+                Mat gray = new Mat();
+                Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+                Imgproc.morphologyEx(gray, dst, Imgproc.MORPH_OPEN, kernel);
+                gray.release();
                 break;
-
-            case 7: // Cierre
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_CLOSE, kernel);
+            }
+            case 7: { // Cierre
+                Mat gray = new Mat();
+                Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+                Imgproc.morphologyEx(gray, dst, Imgproc.MORPH_CLOSE, kernel);
+                gray.release();
                 break;
-
-            case 8: // Gradiente
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_GRADIENT, kernel);
+            }
+            case 8: { // Gradiente
+                Mat gray = new Mat();
+                Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+                Imgproc.morphologyEx(gray, dst, Imgproc.MORPH_GRADIENT, kernel);
+                gray.release();
                 break;
-
-            case 9: // Top-hat
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_TOPHAT, kernel);
+            }
+            case 9: { // Top-hat
+                Mat gray = new Mat();
+                Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+                Imgproc.morphologyEx(gray, dst, Imgproc.MORPH_TOPHAT, kernel);
+                gray.release();
                 break;
+            }
+            case 10: { // Black-hat
+                Mat gray = new Mat();
+                Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+                Imgproc.morphologyEx(gray, dst, Imgproc.MORPH_BLACKHAT, kernel);
+                gray.release();
+                break;
+            }
 
-            case 10: // Black-hat
-                Imgproc.cvtColor(src, src, Imgproc.COLOR_BGR2GRAY);
-                Imgproc.morphologyEx(src, dst, Imgproc.MORPH_BLACKHAT, kernel);
+            // --- Color Pop ---
+            case 11: // Color Pop Rojo
+                dst = applyColorPopRGB(srcRGB, 0.0, 40.0, 60, 50);
+                break;
+            case 12: // Color Pop Verde
+                dst = applyColorPopRGB(srcRGB, 100.0, 40.0, 60, 50);
+                break;
+            case 13: // Color Pop Azul
+                dst = applyColorPopRGB(srcRGB, 240.0, 40.0, 60, 50);
                 break;
 
             default: // Ninguno
-                dst = src.clone();
+                dst = srcRGB.clone();
                 break;
         }
+
+        srcRGB.release();
         return dst;
     }
 
+    // Función auxiliar para Color Pop
+    private Mat applyColorPopRGB(Mat srcRGB, double hDeg, double rDeg, int sMin, int vMin) {
+        // HSV desde RGB
+        Mat hsv = new Mat();
+        Imgproc.cvtColor(srcRGB, hsv, Imgproc.COLOR_RGB2HSV);
+
+        // Rango de tono con wrap-around
+        double h1 = (hDeg - rDeg / 2.0 + 360.0) % 360.0;
+        double h2 = (hDeg + rDeg / 2.0 + 360.0) % 360.0;
+        int H1 = (int) Math.round(h1 / 2.0);
+        int H2 = (int) Math.round(h2 / 2.0);
+
+        // Máscara
+        Mat mask = new Mat();
+        if (H1 <= H2) {
+            Core.inRange(hsv, new Scalar(H1, sMin, vMin), new Scalar(H2, 255, 255), mask);
+        } else {
+            Mat m1 = new Mat(), m2 = new Mat();
+            Core.inRange(hsv, new Scalar(0,   sMin, vMin), new Scalar(H2, 255, 255), m1);
+            Core.inRange(hsv, new Scalar(H1, sMin, vMin), new Scalar(180,255, 255), m2);
+            Core.bitwise_or(m1, m2, mask);
+            m1.release(); m2.release();
+        }
+
+        // Limpieza ligera
+        Mat k = Imgproc.getStructuringElement(Imgproc.MORPH_ELLIPSE, new Size(3,3));
+        Imgproc.morphologyEx(mask, mask, Imgproc.MORPH_OPEN, k);
+
+        // Fondo gris (3 canales)
+        Mat gray = new Mat();
+        Imgproc.cvtColor(srcRGB, gray, Imgproc.COLOR_RGB2GRAY);
+        Mat gray3 = new Mat();
+        Imgproc.cvtColor(gray, gray3, Imgproc.COLOR_GRAY2RGB);
+
+        // Componer: gris + color en la máscara
+        Mat out = gray3.clone();
+        srcRGB.copyTo(out, mask);
+
+        // liberar
+        hsv.release();
+        mask.release();
+        k.release();
+        gray.release();
+        gray3.release();
+
+        return out;
+    }
     private void processImage(ImageProxy image) {
         @androidx.camera.core.ExperimentalGetImage
         android.media.Image mediaImage = image.getImage();
